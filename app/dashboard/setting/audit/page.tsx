@@ -99,7 +99,7 @@ export default async function AuditPage({
                     </span>
                   ) : (
                     <Link
-                      href={`/activity/${log.entityId}`}
+                      href={log.entityType === 'Temple' ? `/dashboard/temples/${log.entityId}/edit` : `/activity/${log.entityId}`}
                       className="inline-flex items-center gap-1 text-sm font-medium text-gray-800 hover:text-gray-600"
                     >
                       {log.entityName}

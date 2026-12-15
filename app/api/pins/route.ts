@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/app/lib/db';
 import { getTambonCoords } from '@/app/lib/tambonCoords';
 import { removePinDir, savePinFile, validatePinFiles } from '@/app/lib/funeralPinFiles';
-import { InputError, parsePinFields, pinViewer, readPinRequest } from '@/app/lib/funeralPinInput';
+import { InputError, checkPinTemple, parsePinFields, pinViewer, readPinRequest } from '@/app/lib/funeralPinInput';
 import { PIN_SOURCE, PUBLIC_PIN_SELECT, toPublicPin } from '@/app/lib/funeralPins';
 
 const headers = { 'Cache-Control': 'no-store' };
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     const { body, photos, bills } = await readPinRequest(req);
     const fileError = validatePinFiles(photos, bills);
     if (fileError) throw new InputError(fileError);
-    const fields = parsePinFields(body);
+    const fields = await checkPinTemple(parsePinFields(body));
     const coords = getTambonCoords(fields.district, fields.amphoe, fields.province);
     if (!coords) throw new InputError('ไม่พบพิกัดตำบล กรุณาเลือกพื้นที่ใหม่');
 

@@ -66,6 +66,8 @@ export interface PublicPin {
   story: string | null;
   /** id รูปสาธารณะ → /api/pin-files/<id> */
   photos: number[];
+  /** วัดที่จัดงาน (เฉพาะวัดที่เผยแพร่ในเครือข่าย) */
+  temple: { id: number; name: string } | null;
   createdAt: string;
 }
 
@@ -93,6 +95,7 @@ export const PUBLIC_PIN_SELECT = {
   story: true,
   createdAt: true,
   files: { where: { kind: 'PHOTO' }, select: { id: true }, orderBy: { id: 'asc' } },
+  temple: { select: { id: true, name: true, isPublished: true } },
 } as const;
 
 type PinRow = {
@@ -118,6 +121,7 @@ type PinRow = {
   story: string | null;
   createdAt: Date;
   files?: { id: number }[];
+  temple?: { id: number; name: string; isPublished: boolean } | null;
 };
 
 const VALID_ANSWER = new Map(PIN_QUESTIONS.map((q) => [q.key, new Set(q.options.map((o) => o.id))]));
@@ -155,6 +159,7 @@ export function toPublicPin(row: PinRow): PublicPin {
     savedAmount: row.savedAmount,
     story: row.story,
     photos: (row.files ?? []).map((f) => f.id),
+    temple: row.temple?.isPublished ? { id: row.temple.id, name: row.temple.name } : null,
     createdAt: row.createdAt.toISOString(),
   };
 }

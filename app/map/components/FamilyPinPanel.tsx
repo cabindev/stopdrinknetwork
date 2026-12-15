@@ -15,7 +15,7 @@ export default function FamilyPinPanel({ pin, canEdit, onClose }: { pin: PublicP
       : null;
   const noAlcohol = pin.answers.alcohol === 'none' || pin.practices.includes('no_alcohol');
   const rows = [
-    pin.place ? { label: 'ตั้งศพ', value: PIN_PLACES[pin.place as keyof typeof PIN_PLACES] } : null,
+    pin.place ? { label: 'ตั้งศพ', value: pin.temple && pin.place === 'temple' ? pin.temple.name : PIN_PLACES[pin.place as keyof typeof PIN_PLACES] } : null,
     ...PIN_QUESTIONS.map((q) => {
       const v = answerLabel(q.key, pin.answers[q.key]);
       return v ? { label: q.short, value: v } : null;
@@ -27,7 +27,7 @@ export default function FamilyPinPanel({ pin, canEdit, onClose }: { pin: PublicP
   return (
     <aside
       aria-label="รายละเอียดหมุดครอบครัว"
-      className="absolute z-[1000] overflow-auto rounded-2xl border border-gray-200 bg-white shadow-xl max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[60%] sm:bottom-4 sm:right-4 sm:top-16 sm:w-[360px]"
+      className="absolute z-[1001] max-sm:z-[1150] overflow-auto rounded-2xl border border-gray-200 bg-white shadow-xl max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[60%] sm:bottom-4 sm:right-4 sm:top-16 sm:w-[360px]"
     >
       <div className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-gray-200 bg-white/95 p-4 backdrop-blur">
         <div className="min-w-0">

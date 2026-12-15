@@ -26,10 +26,11 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  activities  Activity[]
-  auditLogs   AuditLog[]
-  teamWorks   ActivityMember[] // งานที่ร่วมเป็นทีม (ไม่ใช่เจ้าของ)
-  funeralPins FuneralPin[]
+  activities     Activity[]
+  auditLogs      AuditLog[]
+  teamWorks      ActivityMember[] // งานที่ร่วมเป็นทีม (ไม่ใช่เจ้าของ)
+  funeralPins    FuneralPin[]
+  templesCreated Temple[]
 }
 
 enum Role {
@@ -407,10 +408,13 @@ model FuneralPin {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
   files             FuneralPinFile[]
+  templeId          Int? // วัดที่จัดงาน (เลือกจากรายชื่อวัดในเครือข่าย เมื่อ place = temple) → สรุปค่าใช้จ่ายจริงของวัด
+  temple            Temple?          @relation(fields: [templeId], references: [id], onDelete: SetNull)
 
   @@index([hidden, createdAt])
   @@index([province])
   @@index([userId])
+  @@index([templeId])
 }
 
 // ไฟล์แนบของหมุดครอบครัว — PHOTO (≤5, สาธารณะเมื่อหมุดไม่ถูกซ่อน) · BILL บิล/ใบเสร็จ (≤10, เห็นเฉพาะแอดมิน + ผู้ปัก)
@@ -427,4 +431,54 @@ model FuneralPinFile {
   createdAt DateTime   @default(now())
 
   @@index([pinId, kind])
+}
+
+// วัดที่ร่วมเครือข่ายงานศพปลอดเหล้า (14 ธ.ค. 2026) — แอดมินลงข้อมูลเท่านั้น · ขึ้น /map เมื่อ isPublished
+// ข้อตกลง/สิ่งที่ช่วยได้/ค่าใช้จ่าย = JSON (แสดงผลอย่างเดียว ไม่ต้องกรองด้วย SQL) — รูปแบบใน lib/temples.ts
+// เบอร์/LINE แสดงสาธารณะเฉพาะ contactPublic (วัดยินยอม) · ค่าใช้จ่ายจริงคำนวณจาก FuneralPin.templeId
+model Temple {
+  id                 Int          @id @default(autoincrement())
+  name               String       @db.VarChar(150)
+  district           String       @db.VarChar(100)
+  amphoe             String       @db.VarChar(100)
+  province           String       @db.VarChar(100)
+  region             String?      @db.VarChar(40) // HealthZone slug — server คำนวณจากจังหวัด
+  latitude           Float
+  longitude          Float
+  locationSource     String       @default("TAMBON") @db.VarChar(10) // PLACE | PIN | GPS | LINK | TAMBON
+  agreements         Json? // string[] คีย์ใน TEMPLE_AGREEMENTS
+  agreementNote      String?      @db.VarChar(255)
+  services           Json? // { key, terms, note }[]
+  costs              Json? // { label, amount, unit }[]
+  about              String?      @db.Text
+  contactName        String?      @db.VarChar(120)
+  contactRole        String?      @db.VarChar(60)
+  contactPhone       String?      @db.VarChar(40)
+  contactLine        String?      @db.VarChar(60)
+  contactPublic      Boolean      @default(false) // วัดยินยอมให้แสดงเบอร์/LINE บนแผนที่สาธารณะ
+  contactConsentNote String?      @db.VarChar(255) // ได้รับอนุญาตจากใคร เมื่อไร (แอดมินเห็นเท่านั้น)
+  isPublished        Boolean      @default(false)
+  createdById        Int?
+  createdBy          User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  files              TempleFile[]
+  funeralPins        FuneralPin[]
+
+  @@index([isPublished])
+  @@index([province])
+}
+
+// รูปวัด/ศาลา (≤5, สาธารณะเมื่อวัดเผยแพร่) — uploads/temples/<templeId>/ เสิร์ฟผ่าน /api/temple-files/[id]
+model TempleFile {
+  id        Int      @id @default(autoincrement())
+  templeId  Int
+  temple    Temple   @relation(fields: [templeId], references: [id], onDelete: Cascade)
+  filePath  String   @db.VarChar(255)
+  fileName  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(100)
+  size      Int
+  createdAt DateTime @default(now())
+
+  @@index([templeId])
 }

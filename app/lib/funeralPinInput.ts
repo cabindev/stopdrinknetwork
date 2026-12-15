@@ -5,6 +5,7 @@ import authOptions from '@/app/lib/configs/auth/authOptions';
 import { ADMIN_ROLES } from '@/app/lib/adminAuth';
 import { filesFrom } from '@/app/lib/activityFiles';
 import { findRegion } from '@/app/lib/regionLookup';
+import prisma from '@/app/lib/db';
 import { provinceHealthZones } from '@/app/utils/healthZones';
 import { PIN_PLACES, PIN_RELATIONS, cleanAnswers } from '@/app/lib/funeralPins';
 
@@ -94,5 +95,13 @@ export function parsePinFields(b: Record<string, unknown>) {
     region: provinceHealthZones[province] ?? null,
     yearBE: funeralDate ? funeralDate.getUTCFullYear() + 543 : null,
     story,
+    templeId: place === 'temple' && Number.isInteger(Number(b.templeId)) && Number(b.templeId) > 0 ? Number(b.templeId) : null,
   };
+}
+
+/** templeId ต้องเป็นวัดที่เผยแพร่ในจังหวัดเดียวกับงาน — ไม่ตรง = ไม่ผูก (ไม่ error ให้ครอบครัวต้องแก้) */
+export async function checkPinTemple<T extends { templeId: number | null; province: string }>(fields: T): Promise<T> {
+  if (fields.templeId == null) return fields;
+  const t = await prisma.temple.findFirst({ where: { id: fields.templeId, isPublished: true, province: fields.province }, select: { id: true } });
+  return t ? fields : { ...fields, templeId: null };
 }

@@ -70,13 +70,14 @@ export async function writeAuditLog(params: {
   entityName: string;
   userId: number;
   changes?: (FieldChange | string)[]; // string = โน้ตอิสระ เช่น "เพิ่มไฟล์แนบ 2 ไฟล์"
+  entityType?: 'Activity' | 'Temple';
 }) {
-  const { action, entityId, entityName, userId, changes } = params;
+  const { action, entityId, entityName, userId, changes, entityType = 'Activity' } = params;
   try {
     await prisma.auditLog.create({
       data: {
         action,
-        entityType: 'Activity',
+        entityType,
         entityId,
         entityName,
         userId,

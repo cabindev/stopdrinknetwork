@@ -5,23 +5,9 @@ import { useRouter } from 'next/navigation';
 import { Check, FileText, Plus, X } from 'lucide-react';
 import AreaPicker from '@/app/farewell/components/AreaPicker';
 import ThaiDateField from '@/app/components/ThaiDateField';
+import { prepareUpload } from '@/app/lib/prepareUpload';
 import { EMPTY_PLAN, baht, planBudget, usePlan, type PlanArea } from '@/app/farewell/planStore';
 import { PIN_FILE_LIMITS, PIN_PLACES, PIN_QUESTIONS, PIN_RELATIONS, type PinAnswers } from '@/app/lib/funeralPins';
-
-/** รูปจากมือถือ: HEIC → JPEG แล้วย่อ ≤1920px ~1MB ก่อนส่ง (server เข้ารหัสใหม่และลบพิกัด GPS อีกชั้น) · PDF ส่งตามเดิม */
-async function prepareFile(f: File): Promise<File> {
-  if (f.type === 'application/pdf') return f;
-  let file = f;
-  if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) {
-    const heic2any = (await import('heic2any')).default;
-    const blob = (await heic2any({ blob: f, toType: 'image/jpeg', quality: 0.9 })) as Blob;
-    file = new File([blob], f.name.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
-  }
-  if (!file.type.startsWith('image/')) return file;
-  const imageCompression = (await import('browser-image-compression')).default;
-  const out = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
-  return new File([out], file.name, { type: out.type || file.type });
-}
 
 const labelCls = 'block text-sm font-medium text-gray-900';
 const inputCls =
@@ -53,6 +39,7 @@ export interface PinInitial {
   funeralDate: string | null;
   area: PlanArea;
   place: string | null;
+  templeId: number | null;
   answers: PinAnswers;
   totalCost: number | null;
   story: string | null;
@@ -72,6 +59,25 @@ export default function PinForm({ initial }: { initial?: PinInitial }) {
   const [date, setDate] = useState(initial?.funeralDate ?? '');
   const [area, setArea] = useState<PlanArea | null>(initial ? initial.area : seed.area);
   const [place, setPlace] = useState(initial ? (initial.place ?? '') : (seed.place ?? ''));
+  /** จัดที่วัด → เลือกวัดในเครือข่าย (ไม่บังคับ) — ใช้สรุปค่าใช้จ่ายจริงของวัดบนแผนที่ */
+  const [templeId, setTempleId] = useState<string>(initial?.templeId ? String(initial.templeId) : '');
+  const [temples, setTemples] = useState<{ id: number; name: string; district: string; amphoe: string }[]>([]);
+  const province = area?.province ?? '';
+  useEffect(() => {
+    if (place !== 'temple' || !province) return;
+    let off = false;
+    fetch(`/api/temples?province=${encodeURIComponent(province)}`)
+      .then((r) => (r.ok ? r.json() : { temples: [] }))
+      .then((j) => {
+        if (!off) setTemples(j.temples ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [place, province]);
+  // ในจังหวัดนี้ ตำบลเดียวกันขึ้นก่อน
+  const templeOptions = [...temples].sort((a, b) => Number(b.district === area?.district) - Number(a.district === area?.district));
   const [answers, setAnswers] = useState<PinAnswers>(() => {
     if (initial) return { ...initial.answers };
     const a: PinAnswers = {};
@@ -109,7 +115,7 @@ export default function PinForm({ initial }: { initial?: PinInitial }) {
     if (picked.length > take.length) setError(kind === 'photo' ? `แนบรูปได้ไม่เกิน ${PIN_FILE_LIMITS.photos} รูป` : `แนบบิลได้ไม่เกิน ${PIN_FILE_LIMITS.bills} ไฟล์`);
     setPreparing(true);
     try {
-      const ready = await Promise.all(take.map(prepareFile));
+      const ready = await Promise.all(take.map(prepareUpload));
       if (kind === 'photo') setPhotos((p) => [...p, ...ready.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
       else setBills((b) => [...b, ...ready]);
     } catch {
@@ -143,6 +149,7 @@ export default function PinForm({ initial }: { initial?: PinInitial }) {
           funeralDate: date,
           ...area,
           place,
+          templeId: place === 'temple' && templeId ? Number(templeId) : null, // server ตรวจว่าเป็นวัดเผยแพร่ในจังหวัดเดียวกัน
           answers,
           totalCost: cost.replace(/[^\d]/g, ''),
           story,
@@ -236,6 +243,20 @@ export default function PinForm({ initial }: { initial?: PinInitial }) {
               </Chip>
             ))}
           </div>
+          {place === 'temple' && templeOptions.length > 0 && (
+            <label className="mt-3 block text-sm text-gray-900">
+              วัดไหน <span className="text-gray-500">(ไม่บังคับ · วัดในเครือข่ายของ จ.{province})</span>
+              <select value={templeId} onChange={(e) => setTempleId(e.target.value)} className={`${inputCls} bg-white`}>
+                <option value="">ไม่ระบุ / วัดอื่น</option>
+                {templeOptions.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} · ต.{t.district} อ.{t.amphoe}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-gray-500">ค่าใช้จ่ายของบ้านคุณจะช่วยให้คนอื่นเห็นว่าจัดงานที่วัดนี้ใช้งบประมาณเท่าไร</span>
+            </label>
+          )}
         </div>
       </fieldset>
 

@@ -141,6 +141,14 @@ app/
 │                                 #   **ผู้ปักแก้/ลบเองได้**: /pin มีรายการ "หมุดของฉัน" → /pin/[id]/edit (PinForm โหมด initial: ไฟล์เดิมลบได้ + เพิ่มใหม่) · API PATCH/DELETE /api/pins/[id] (เจ้าของหรือแอดมิน, ตรวจ/อ่านร่วม lib/funeralPinInput.ts) · เปลี่ยนตำบล = ย้ายหมุด
 │                                 #   คลิกหมุดบ้าน = **แผงข้าง FamilyPinPanel** (ขวา/แผ่นล่างมือถือ แบบแผงจังหวัด): รูปทั้งหมด (ImageGallery) · คำตอบทุกข้อ · ค่าใช้จ่าย · เรื่องเล่าเต็ม · ปุ่มแก้ไขเฉพาะเจ้าของ (map/page.tsx ส่ง myPinIds) / แอดมิน
 │                                 #   /map: การ์ด QR มุมขวาล่าง (public/farewell/qr-pin.svg) + ดึงหมุดใหม่ทุก 15 วิ เด้งลง+toast · `?pin=<id>` บินไปหมุด · แอดมินซ่อน/ลบที่ /dashboard/pins (เห็นผู้ปัก+ชื่อเต็ม)
+├── dashboard/temples/            # ★ "วัดในเครือข่าย" (14 ธ.ค. 2026 — ผู้ใช้เห็นชอบแบบร่าง, **แอดมินลงข้อมูลเท่านั้น**) รายการ / new / [id]/edit (TempleForm)
+│                                 #   ตาราง Temple + TempleFile · lib/temples.ts (ค่าคงที่ + PUBLIC_TEMPLE_SELECT/toPublicTemple — ห้ามส่ง row ดิบ) · lib/templeServer.ts (ตรวจฟอร์ม+รูป sharp)
+│                                 #   ข้อตกลง (TEMPLE_AGREEMENTS) · สิ่งที่ช่วยญาติโยม (TEMPLE_SERVICES + เงื่อนไข SERVICE_TERMS, เพิ่มรายการเองได้) · ค่าใช้จ่ายวัดแจ้ง (ว่าง = ตามศรัทธา) — JSON ทั้งสามช่อง
+│                                 #   **เบอร์/LINE สาธารณะเฉพาะ `contactPublic`** (วัดยินยอม — บางวัดให้ บางวัดไม่ให้) · contactConsentNote แอดมินเห็นเท่านั้น · audit entityType 'Temple' (ไม่เก็บเบอร์)
+│                                 #   API /api/admin/temples (+[id] PATCH/DELETE) · /api/temples?province= (สาธารณะ ให้ PinForm) · รูป /api/temple-files/[id] (สาธารณะเมื่อเผยแพร่)
+│                                 #   /map: หมุดสี่เหลี่ยมมุมมนส้ม `.sdn-temple-pin` (ผู้ใช้ขอ 14 ธ.ค. 2026 · เลือกแล้ว = วงดำ) → แผงข้าง TemplePanel · `?temple=<id>` บินไปวัด · ซ่อนในโหมดสรุป
+│                                 #   **ครอบครัวเลือกวัดตอนปักหมุด** (place = temple → `FuneralPin.templeId`, server ตรวจว่าเผยแพร่+จังหวัดตรง ไม่ตรง = ไม่ผูก) → แผงวัดโชว์จำนวนครอบครัว + **มัธยฐาน**ค่าใช้จ่ายจริง
+│                                 #   QA: `scripts/qa/temples.mjs` (ลบของทดสอบเอง)
 ├── network/page.tsx              # หน้าแรกเดิม — แผนที่จุด halftone ไทย (public/maps/thailand-halftone.svg) + จุดส้ม = งานจริง
 │                                 #   ปัดเข้าตาราง ~18 กม. (lib/halftoneMap.ts) + ตัวเลข งาน/จังหวัด/ตำบล · force-dynamic · ยังไม่มีลิงก์เข้า
 ├── layout.tsx                    # SessionProvider + Navbar + Toaster (react-hot-toast มีที่นี่ที่เดียว)
@@ -295,7 +303,7 @@ proxy.ts                          # (Next 16 เปลี่ยนชื่อ�
                                   #   ล็อกอินแล้วเข้า /auth/signin, /auth/signup → redirect /map · หน้าแรก / เปิดได้ทุกคน (กดโลโก้ = หน้าแรก)
                                   #   หลัง login ฟอร์มพาไป /map เอง (SignInForm/GoogleSignInButton callbackUrl)
 prisma/schema.prisma              # User, WorkCategory, WorkSubCategory, Activity, ActivityArea, ActivityPolicy, ActivityMember,
-                                  #   StorySeries,
+                                  #   StorySeries, FuneralPin(+File), Temple(+File),
                                   #   ActivityAttachment, AuditLog · migrations/ = ประวัติ schema (ใช้ migrate deploy)
 scripts/seed-categories.mjs       # seed ประเด็นงาน 13 หมวด (node scripts/seed-categories.mjs)
 uploads/                          # ไฟล์แนบ runtime (gitignore) — ห้ามเก็บใน public/ เพราะ prod ไม่ serve ไฟล์หลัง build

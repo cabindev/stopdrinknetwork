@@ -178,6 +178,9 @@ svg.lucide[stroke-width="2"]:is(.w-5, .w-6, .w-7, .w-8, .w-10, .w-12) { stroke-w
 .sdn-family-pulse { position:absolute; inset:-6px; border:2px solid #ea580c; border-radius:9999px; animation:sdn-family-ring 1.8s ease-out infinite; pointer-events:none; }
 @keyframes sdn-family-ring { 0% { transform:scale(.55);opacity:.9 } 100% { transform:scale(1.35);opacity:0 } }
 @keyframes sdn-family-drop { from { transform:translateY(-24px); } to { transform:translateY(0); } }
+/* หมุดวัดในเครือข่าย (14 ธ.ค. 2026) — สี่เหลี่ยมมุมมนดำ ไม่ชนกับวงกลมงาน/หมุดบ้าน · เลือกอยู่ = วงส้ม (ส้ม = จุดเน้นข้อมูลบนแผนที่) */
+.sdn-temple-pin { display:flex; width:28px; height:28px; align-items:center; justify-content:center; border:2px solid #fff; border-radius:8px; background:#ea580c; box-shadow:0 1px 4px #0006; }
+.sdn-temple-pin.sdn-temple-on { box-shadow:0 0 0 3px #111827, 0 1px 6px #0006; scale:1.15; }
 
 /* โหมดสรุปรายจังหวัดบน /map (อินโฟกราฟิก "ทำแล้วที่ไหนบ้าง") — ชื่อทุกจังหวัด + วงเหลืองตัวเลข
    ป้ายวางกลางจุด (iconSize 0) ด้วย translate · มือถือซ่อนชื่อจนกว่าจะซูมเข้า (.sdn-sum-zoomed บนกล่องแผนที่) */

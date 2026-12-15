@@ -44,11 +44,13 @@ import { POLICY_LEVELS, POLICY_LABEL } from '@/app/lib/activityMeta';
 import { LEVEL_FILL, LEVEL_ON_FILL, LEVEL_STROKE } from '@/app/lib/policyLevelColors';
 import { pinTitle } from '@/app/lib/funeralPins';
 import FamilyPinPanel from './FamilyPinPanel';
+import TemplePanel, { TEMPLE_ICON_PATH } from './TemplePanel';
 import ExpoMode from './ExpoMode';
 import PolicySummaryCard from './PolicySummaryCard';
 import { useCountUp } from '@/app/lib/useCountUp';
 import { drawSummaryPoster } from './summaryPoster';
 import type { PublicPin } from '@/app/lib/funeralPins';
+import type { PublicTemple } from '@/app/lib/temples';
 import { toast } from 'react-hot-toast';
 import NextImage from 'next/image';
 
@@ -100,6 +102,8 @@ interface MapSite {
 interface MapViewProps {
   activities: MapActivity[];
   pins?: PublicPin[];
+  /** วัดในเครือข่ายที่เผยแพร่แล้ว (แอดมินลงข้อมูล) — หมุดสี่เหลี่ยมดำ คลิก = TemplePanel */
+  temples?: PublicTemple[];
   /** หมุดครอบครัวที่ผู้ชมแก้ได้ (ของตัวเอง) — แอดมินแก้ได้ทุกหมุดผ่าน canManagePins */
   myPinIds?: number[];
   canManagePins?: boolean;
@@ -368,7 +372,7 @@ function publicPopupFooter(a: MapActivity) {
     : '<div style="font-size:11px;color:#9ca3af;margin-top:6px">ยังไม่มีกรณีศึกษาเผยแพร่</div>';
 }
 
-export default function MapView({ activities, categories, categoryLogos, subCategoryLogos, publicView = false, pins: initialPins = [], myPinIds = [], canManagePins = false }: MapViewProps) {
+export default function MapView({ activities, categories, categoryLogos, subCategoryLogos, publicView = false, pins: initialPins = [], temples = [], myPinIds = [], canManagePins = false }: MapViewProps) {
   // โลโก้ของงาน: ประเด็นย่อย → ประเด็นหลัก → ไม่มี (ใช้หมุดสี)
   const logoOf = (a: MapActivity) =>
     (a.subCategory && subCategoryLogos[`${a.category}|${a.subCategory}`]) || categoryLogos[a.category];
@@ -381,6 +385,8 @@ export default function MapView({ activities, categories, categoryLogos, subCate
   const pinQueryHandledRef = useRef(false);
   const [pinCardOpen, setPinCardOpen] = useState(true);
   const [selectedPinId, setSelectedPinId] = useState<number | null>(null);
+  const [selectedTempleId, setSelectedTempleId] = useState<number | null>(null);
+  const templeLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
   const geoLayerRef = useRef<GeoJSONLayer | null>(null);
   const markersRef = useRef<(CircleMarker | Marker)[]>([]);
   const drawRunRef = useRef(0);
@@ -442,6 +448,7 @@ export default function MapView({ activities, categories, categoryLogos, subCate
     setMapMode('markers');
     setSelectedProvince('');
     setSelectedPinId(null);
+    setSelectedTempleId(null);
     setSidebarOpen(false);
     document.documentElement.classList.add('sdn-expo-on');
     return () => document.documentElement.classList.remove('sdn-expo-on');
@@ -676,6 +683,7 @@ export default function MapView({ activities, categories, categoryLogos, subCate
       mapRef.current = map;
       geoLayerRef.current = geoLayer;
       pinLayerRef.current = L.layerGroup().addTo(map);
+      templeLayerRef.current = L.layerGroup().addTo(map);
       setMapReady(true);
     })();
     return () => {
@@ -1050,12 +1058,48 @@ export default function MapView({ activities, categories, categoryLogos, subCate
         marker.bindTooltip(esc(pinTitle(p)), { direction: 'top', offset: [0, -14] });
         marker.on('click', () => {
           setSelectedProvince('');
+          setSelectedTempleId(null);
           setSelectedPinId(p.id);
         });
       }
     })();
     return ()=>{cancelled=true};
   }, [mapReady,pins]);
+
+  // หมุดวัดในเครือข่าย — สี่เหลี่ยมมุมมนดำ (ต่างจากวงกลมงาน/หมุดบ้าน) · คลิก = แผงข้าง TemplePanel
+  useEffect(() => {
+    if (!mapReady || !templeLayerRef.current) return;
+    let cancelled = false;
+    (async () => {
+      const L = (await import('leaflet')).default;
+      if (cancelled || !templeLayerRef.current) return;
+      templeLayerRef.current.clearLayers();
+      for (const t of temples) {
+        const on = t.id === selectedTempleId;
+        const html = `<span class="sdn-temple-pin${on ? ' sdn-temple-on' : ''}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${TEMPLE_ICON_PATH}"/></svg></span>`;
+        const marker = L.marker([t.latitude, t.longitude], {
+          icon: L.divIcon({ html, className: '', iconSize: [30, 30], iconAnchor: [15, 15] }),
+          riseOnHover: true,
+          zIndexOffset: on ? 1000 : 200,
+        }).addTo(templeLayerRef.current);
+        marker.bindTooltip(esc(t.name), { direction: 'top', offset: [0, -14] });
+        marker.on('click', () => {
+          setSelectedProvince('');
+          setSelectedPinId(null);
+          setSelectedTempleId(t.id);
+          // มือถือ: แผ่นล่างบังครึ่งล่าง — เลื่อนให้หมุดที่คลิกอยู่ส่วนบนของจอ
+          const map = mapRef.current;
+          if (map && window.innerWidth < 640) {
+            const pt = map.latLngToContainerPoint([t.latitude, t.longitude]);
+            map.panBy([0, pt.y - map.getSize().y * 0.25], { duration: 0.5 });
+          }
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mapReady, temples, selectedTempleId]);
 
   // โหมดสรุป: ซ่อนหมุดบ้าน (ให้ภาพสรุปอ่านง่าย) + ซูมพอดีภาคเหนือ+อีสาน หรือทั้งประเทศ
   useEffect(() => {
@@ -1066,6 +1110,7 @@ export default function MapView({ activities, categories, categoryLogos, subCate
     tileRef.current?.setOpacity(mapMode === 'summary' ? 0.3 : 1);
     if (mapMode === 'summary') {
       pinLayer.remove();
+      templeLayerRef.current?.remove();
       let bounds: import('leaflet').LatLngBounds | null = null;
       geoLayerRef.current?.eachLayer((layer) => {
         const name = (layer as GeoJSONLayer & { feature?: GeoJSON.Feature }).feature?.properties?.name_th as string;
@@ -1084,8 +1129,9 @@ export default function MapView({ activities, categories, categoryLogos, subCate
           paddingBottomRight: [right, wide ? 60 : 20],
           duration: 0.8,
         });
-    } else if (!map.hasLayer(pinLayer)) {
-      pinLayer.addTo(map);
+    } else {
+      if (!map.hasLayer(pinLayer)) pinLayer.addTo(map);
+      if (templeLayerRef.current && !map.hasLayer(templeLayerRef.current)) templeLayerRef.current.addTo(map);
     }
   }, [mapReady, mapMode, zoneOk]);
 
@@ -1104,6 +1150,30 @@ export default function MapView({ activities, categories, categoryLogos, subCate
     }, 450);
     return () => clearTimeout(timer);
   }, [mapReady, pins]);
+
+  // ?temple=<id> (จากรายการวัดในแดชบอร์ด) = บินไปวัดแล้วเปิดแผงข้าง
+  const templeQueryHandledRef = useRef(false);
+  useEffect(() => {
+    if (!mapReady || templeQueryHandledRef.current) return;
+    const id = new URLSearchParams(window.location.search).get('temple');
+    const t = temples.find((x) => String(x.id) === id);
+    if (!t) return;
+    templeQueryHandledRef.current = true;
+    const timer = setTimeout(() => {
+      const map = mapRef.current;
+      if (map) {
+        // แผงข้างบังครึ่งจอ: มือถือ (แผ่นล่าง) = ยกหมุดขึ้นไปส่วนบน · จอใหญ่ (แผงขวา 380px) = เลื่อนหมุดไปซ้าย
+        const zoom = 13;
+        const mobile = window.innerWidth < 640;
+        const shift = mobile ? [0, map.getSize().y * 0.25] : [200, 0];
+        const center = map.unproject(map.project([t.latitude, t.longitude], zoom).add(shift as [number, number]), zoom);
+        map.flyTo(center, zoom, { duration: 1 });
+      }
+      setSelectedProvince('');
+      setSelectedTempleId(t.id);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [mapReady, temples]);
 
   useEffect(() => {
     maxPinIdRef.current=Math.max(maxPinIdRef.current,...pins.map(p=>p.id)); let stopped=false;
@@ -1545,6 +1615,7 @@ export default function MapView({ activities, categories, categoryLogos, subCate
         <button
           onClick={() => {
             setSelectedPinId(null); // แผงหมุดบ้านปิด — โหมดสรุปซ่อนหมุดบ้าน
+            setSelectedTempleId(null);
             setMapMode((m) => (m === 'summary' ? 'markers' : 'summary'));
           }}
           title="สรุปรายจังหวัด: จำนวนนโยบาย เน้นภาคเหนือและอีสาน"
@@ -1979,6 +2050,11 @@ export default function MapView({ activities, categories, categoryLogos, subCate
         </div>
       )}
 
+      {selectedTempleId != null && !selectedProvince && (() => {
+        const t = temples.find((x) => x.id === selectedTempleId);
+        return t ? <TemplePanel temple={t} canEdit={canManagePins} onClose={() => setSelectedTempleId(null)} /> : null;
+      })()}
+
       {selectedPinId != null && !selectedProvince && (() => {
         const pin = pins.find((p) => p.id === selectedPinId);
         return pin ? (
@@ -2097,7 +2173,7 @@ export default function MapView({ activities, categories, categoryLogos, subCate
       )}
 
       {/* ชวนครอบครัวปักหมุดงานศพปลอดเหล้า — จอใหญ่ = QR (ย่อเก็บได้) · มือถือ = ปุ่มไปฟอร์ม · ซ่อนเมื่อแผงข้างเปิด (ไม่ให้ทับกัน) */}
-      {selectedPinId == null && !selectedProvince && mapMode !== 'summary' && (
+      {selectedPinId == null && selectedTempleId == null && !selectedProvince && mapMode !== 'summary' && (
         <div className="absolute bottom-24 right-3 z-[900] sm:right-14 md:bottom-16">
           {pinCardOpen ? (
             <div className="sdn-nudge hidden items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-lg md:flex">
@@ -2166,6 +2242,15 @@ export default function MapView({ activities, categories, categoryLogos, subCate
                 </span>
               </>
             )}
+            {temples.length > 0 && (
+              <>
+                <span className="mx-1 h-3.5 w-px shrink-0 bg-gray-200" />
+                <span className="inline-flex shrink-0 items-center gap-1.5 px-1">
+                  <TempleDot size={14} />
+                  วัดในเครือข่าย <span className="tabular-nums text-gray-500">{temples.length}</span>
+                </span>
+              </>
+            )}
             {newIds.size > 0 && (
               <>
                 <span className="mx-1 h-3.5 w-px shrink-0 bg-gray-200" />
@@ -2213,10 +2298,19 @@ function HouseDot({ size }: { size: number }) {
   );
 }
 
+function TempleDot({ size }: { size: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-center justify-center rounded-md border-2 border-white bg-orange-600 shadow" style={{ width: size + 4, height: size + 4 }}>
+      <svg viewBox="0 0 24 24" style={{ width: size * 0.7, height: size * 0.7 }} aria-hidden="true" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={TEMPLE_ICON_PATH} /></svg>
+    </span>
+  );
+}
+
 function MapLegend({ publicView }: { publicView: boolean }) {
   return (
     <div className="mt-4 pt-3 border-t border-gray-100 space-y-2 text-[11px] text-gray-500 leading-snug">
       <p className="flex items-center gap-2"><HouseDot size={16} /><span>ครอบครัว/ชุมชนที่ปักหมุด</span></p>
+      <p className="flex items-center gap-2"><TempleDot size={16} /><span>วัดในเครือข่าย — คลิกดูสิ่งที่วัดช่วยได้ ค่าใช้จ่าย และช่องทางปรึกษา</span></p>
       <p>สีและขนาดวง = ข้อตกลงระดับไหน (วงเล็ก = หมู่บ้าน → วงใหญ่ = จังหวัด/ประเทศ) · วงดำตัวเลข = หลายพื้นที่ใกล้กัน คลิกเพื่อซูม — คลิกหมุดดูรายละเอียด คลิกจังหวัดดูรายการทั้งหมด</p>
       <p className={publicView ? 'hidden' : 'flex items-center gap-2'}>
         <LegendDot solid />

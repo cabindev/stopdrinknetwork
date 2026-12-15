@@ -6,7 +6,7 @@ import prisma from '@/app/lib/db';
 import { getTambonCoords } from '@/app/lib/tambonCoords';
 import { PIN_FILE_LIMITS, PUBLIC_PIN_SELECT, toPublicPin } from '@/app/lib/funeralPins';
 import { pinFileAbs, removePinDir, savePinFile, validatePinFiles } from '@/app/lib/funeralPinFiles';
-import { InputError, parsePinFields, pinViewer, readPinRequest } from '@/app/lib/funeralPinInput';
+import { InputError, checkPinTemple, parsePinFields, pinViewer, readPinRequest } from '@/app/lib/funeralPinInput';
 import { removeFile } from '@/app/lib/activityFiles';
 
 const headers = { 'Cache-Control': 'no-store' };
@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (keep.filter((f) => f.kind === 'BILL').length + bills.length > PIN_FILE_LIMITS.bills)
       throw new InputError(`แนบบิลได้ไม่เกิน ${PIN_FILE_LIMITS.bills} ไฟล์`);
 
-    const fields = parsePinFields(body);
+    const fields = await checkPinTemple(parsePinFields(body));
     const moved = fields.district !== pin.district || fields.amphoe !== pin.amphoe || fields.province !== pin.province;
     const coords = moved ? getTambonCoords(fields.district, fields.amphoe, fields.province) : null;
     if (moved && !coords) throw new InputError('ไม่พบพิกัดตำบล กรุณาเลือกพื้นที่ใหม่');

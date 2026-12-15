@@ -11,6 +11,7 @@ import { isStaffRole, POLICY_LEVELS } from '@/app/lib/activityMeta';
 import { FOCUS_SUB, FOCUS_WHERE } from '@/app/lib/focus';
 import { FUNERAL_SUB } from '@/app/lib/farewellAgreements';
 import { PUBLIC_PIN_SELECT, toPublicPin } from '@/app/lib/funeralPins';
+import { PUBLIC_TEMPLE_SELECT, toPublicTemple } from '@/app/lib/temples';
 
 export const metadata = { title: 'แผนที่รวม — Stop Drink Network' };
 
@@ -22,7 +23,7 @@ export default async function MapPage() {
   const myPinIds = myId
     ? (await prisma.funeralPin.findMany({ where: { userId: myId, hidden: false }, select: { id: true } })).map((p) => p.id)
     : [];
-  const [rows, categories, pinRows, subLogoRows] = await Promise.all([
+  const [rows, categories, pinRows, subLogoRows, templeRows] = await Promise.all([
     prisma.activity.findMany({
       where: FOCUS_WHERE, // เว็บนี้เน้นงานศพปลอดเหล้า — ประเด็นอื่นซ่อน (lib/focus.ts)
       include: {
@@ -45,6 +46,8 @@ export default async function MapPage() {
       where: { logo: { not: null } },
       select: { id: true, name: true, logo: true, category: { select: { name: true } } },
     }),
+    // วัดในเครือข่ายที่เผยแพร่ — เบอร์คัดใน toPublicTemple (แสดงเฉพาะวัดยินยอม) ห้ามส่ง row ดิบ
+    prisma.temple.findMany({ where: { isPublished: true }, select: PUBLIC_TEMPLE_SELECT, orderBy: { name: 'asc' } }),
   ]);
 
   const activities: MapActivity[] = rows.map((a) => {
@@ -135,6 +138,7 @@ export default async function MapPage() {
       <MapView
         activities={activities}
         pins={pinRows.map(toPublicPin)}
+        temples={templeRows.map(toPublicTemple)}
         myPinIds={myPinIds}
         canManagePins={['admin', 'superadmin'].includes(String(session?.user?.role ?? ''))}
         publicView={isPublic}

@@ -41,6 +41,7 @@ export default async function EditPinPage({ params }: { params: Promise<{ id: st
             funeralDate: pin.funeralDate ? pin.funeralDate.toISOString().slice(0, 10) : null,
             area: { district: pin.district, amphoe: pin.amphoe, province: pin.province },
             place: pin.place,
+            templeId: pin.templeId,
             answers: cleanAnswers(pin.answers),
             totalCost: pin.totalCost,
             story: pin.story,

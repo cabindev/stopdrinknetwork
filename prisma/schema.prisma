@@ -451,6 +451,7 @@ model Temple {
   services           Json? // { key, terms, note }[]
   costs              Json? // { label, amount, unit }[]
   about              String?      @db.Text
+  links              Json? // { url, title, kind }[] เรื่องราว/วิดีโอ — YouTube เล่นในแผง
   contactName        String?      @db.VarChar(120)
   contactRole        String?      @db.VarChar(60)
   contactPhone       String?      @db.VarChar(40)

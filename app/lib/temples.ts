@@ -1,6 +1,7 @@
 // app/lib/temples.ts — วัดในเครือข่ายงานศพปลอดเหล้า (ตาราง Temple) ใช้ร่วม client/server (ไม่ import prisma)
 // แอดมินลงข้อมูล (ผู้ใช้ตัดสินใจ 14 ธ.ค. 2026) · ขึ้น /map เมื่อเผยแพร่ · เบอร์/LINE สาธารณะเฉพาะ contactPublic (วัดยินยอม)
 // ค่าใช้จ่ายจริง = จากหมุดครอบครัวที่เลือกวัดนี้ (FuneralPin.templeId) — ไม่ใช่ราคาที่วัดกำหนด
+import { MAX_LINK_TITLE, detectLinkKind, normalizeUrl, type LinkKindValue } from './activityLinks';
 
 /** ข้อตกลงของวัด (ชิปติ๊ก) */
 export const TEMPLE_AGREEMENTS = {
@@ -45,13 +46,19 @@ export type CostUnit = keyof typeof COST_UNITS;
 
 export const CONTACT_ROLES = ['ไวยาวัจกร', 'สำนักงานวัด', 'กรรมการวัด', 'เจ้าอาวาส', 'ผู้ประสานงาน'] as const;
 
-export const TEMPLE_LIMITS = { photos: 5, fileMB: 15, services: 20, costs: 20, about: 1000 } as const;
+export const TEMPLE_LIMITS = { photos: 5, fileMB: 15, services: 20, costs: 20, about: 1000, links: 5 } as const;
 
 export interface TempleService {
   key: string; // คีย์ใน TEMPLE_SERVICES หรือ custom
   label: string;
   terms: ServiceTerms;
   note: string | null;
+}
+/** เรื่องราว/วิดีโอของวัด (15 ธ.ค. 2026) — YouTube เล่นในแผงวัด ที่เหลือเป็นการ์ดลิงก์ */
+export interface TempleLink {
+  url: string;
+  title: string;
+  kind: LinkKindValue;
 }
 export interface TempleCost {
   label: string;
@@ -73,6 +80,7 @@ export interface PublicTemple {
   services: TempleService[];
   costs: TempleCost[];
   about: string | null;
+  links: TempleLink[];
   /** null = วัดไม่ได้ให้ช่องทางติดต่อสาธารณะ → "ติดต่อผ่านเครือข่าย" */
   contact: { name: string | null; role: string | null; phone: string | null; line: string | null } | null;
   photos: number[];
@@ -97,6 +105,7 @@ export const PUBLIC_TEMPLE_SELECT = {
   services: true,
   costs: true,
   about: true,
+  links: true,
   contactName: true,
   contactRole: true,
   contactPhone: true,
@@ -120,6 +129,7 @@ type TempleRow = {
   services: unknown;
   costs: unknown;
   about: string | null;
+  links: unknown;
   contactName: string | null;
   contactRole: string | null;
   contactPhone: string | null;
@@ -175,6 +185,48 @@ export function cleanCosts(v: unknown): TempleCost[] {
   return out;
 }
 
+/** ตรวจลิงก์ (http/https เท่านั้น · ตัดซ้ำ · ≤5) — strict = ลิงก์ผิดให้แจ้ง (ตอนบันทึก) / ไม่ strict = ข้ามทิ้ง (ตอนอ่าน) */
+export function cleanLinks(v: unknown, strict = false): TempleLink[] {
+  if (!Array.isArray(v)) return [];
+  const out: TempleLink[] = [];
+  const seen = new Set<string>();
+  for (const raw of v) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const rawUrl = typeof r.url === 'string' ? r.url.trim() : '';
+    if (!rawUrl) continue;
+    const url = normalizeUrl(rawUrl);
+    if (!url) {
+      if (strict) throw new Error(`ลิงก์ไม่ถูกต้อง: ${rawUrl.slice(0, 80)} (ต้องขึ้นต้นด้วย http:// หรือ https://)`);
+      continue;
+    }
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const title = typeof r.title === 'string' ? r.title.trim().slice(0, MAX_LINK_TITLE) : '';
+    out.push({ url, title, kind: detectLinkKind(url) });
+  }
+  if (strict && out.length > TEMPLE_LIMITS.links) throw new Error(`แนบลิงก์ได้ไม่เกิน ${TEMPLE_LIMITS.links} ลิงก์`);
+  return out.slice(0, TEMPLE_LIMITS.links);
+}
+
+/** รหัสวิดีโอ YouTube (watch?v= / youtu.be / shorts / embed / live) — ไม่ใช่ YouTube = null */
+export function youtubeId(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    let id: string | null = null;
+    if (host === 'youtu.be') id = u.pathname.split('/')[1] ?? null;
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      id = u.searchParams.get('v');
+      const m = u.pathname.match(/^\/(shorts|embed|live)\/([^/?#]+)/);
+      if (!id && m) id = m[2];
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toPublicTemple(t: TempleRow): PublicTemple {
   const costs = t.funeralPins.map((p) => p.totalCost).filter((x): x is number => x != null && x > 0);
   const hasContact = t.contactPublic && !!(t.contactPhone || t.contactLine);
@@ -191,6 +243,7 @@ export function toPublicTemple(t: TempleRow): PublicTemple {
     services: cleanServices(t.services),
     costs: cleanCosts(t.costs),
     about: t.about,
+    links: cleanLinks(t.links),
     contact: hasContact ? { name: t.contactName, role: t.contactRole, phone: t.contactPhone, line: t.contactLine } : null,
     photos: t.files.map((f) => f.id),
     updatedAt: t.updatedAt.toISOString(),

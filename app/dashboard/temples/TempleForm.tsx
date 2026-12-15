@@ -1,6 +1,6 @@
 'use client';
 // ฟอร์มวัด (แอดมิน) — เพิ่ม/แก้ไข · ตามแบบร่างที่ผู้ใช้เห็นชอบ 14 ธ.ค. 2026
-// 1 ข้อมูลวัด+ที่ตั้ง (LocationField ตัวเดียวกับฟอร์มงาน) · 2 ข้อตกลง · 3 สิ่งที่วัดช่วยได้ · 4 ค่าใช้จ่าย · 5 ผู้ติดต่อ (+ยินยอมแสดงเบอร์) · เผยแพร่
+// 1 ข้อมูลวัด+ที่ตั้ง (LocationField ตัวเดียวกับฟอร์มงาน) · 2 ข้อตกลง · 3 สิ่งที่วัดช่วยได้ · 4 ค่าใช้จ่าย · 5 เรื่องราว/วิดีโอ (ลิงก์) · 6 ผู้ติดต่อ (+ยินยอมแสดงเบอร์) · เผยแพร่
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import LocationField from '@/app/activity/components/LocationField';
 import type { PinValue } from '@/app/activity/components/LocationPicker';
 import type { RegionData } from '@/app/types/region';
 import { prepareUpload } from '@/app/lib/prepareUpload';
+import { MAX_LINK_TITLE, MAX_URL } from '@/app/lib/activityLinks';
 import {
   CONTACT_ROLES,
   COST_UNITS,
@@ -21,6 +22,7 @@ import {
   type ServiceTerms,
   type TempleAgreement,
   type TempleCost,
+  type TempleLink,
   type TempleService,
 } from '@/app/lib/temples';
 
@@ -36,6 +38,7 @@ export interface TempleInitial {
   services: TempleService[];
   costs: TempleCost[];
   about: string | null;
+  links: TempleLink[];
   contactName: string | null;
   contactRole: string | null;
   contactPhone: string | null;
@@ -68,6 +71,15 @@ function initialServices(saved: TempleService[]): ServiceRow[] {
   return rows;
 }
 
+/** ตัวอย่างในช่องหมายเหตุ เปลี่ยนตามเงื่อนไขที่เลือก — มีค่าใช้จ่าย = ชวนระบุจำนวนเงินเลย */
+const NOTE_HINT: Record<ServiceTerms, string> = {
+  free: 'เช่น ไม่เก็บค่าเมรุ',
+  lend: 'เช่น เก้าอี้ 100 ตัว',
+  donation: 'เช่น ทำบุญตามกำลัง',
+  fee: 'ค่าใช้จ่าย เช่น 1,500 บาท',
+  money: 'จำนวน เช่น 3,000 บาท',
+};
+
 export default function TempleForm({ initial }: { initial?: TempleInitial }) {
   const router = useRouter();
   const [hydrated, setHydrated] = useState(false);
@@ -86,6 +98,7 @@ export default function TempleForm({ initial }: { initial?: TempleInitial }) {
       : [{ label: 'ค่าไฟ น้ำ ศาลา', amount: '', unit: 'night' }]
   );
   const [about, setAbout] = useState(initial?.about ?? '');
+  const [links, setLinks] = useState<{ url: string; title: string }[]>(initial?.links.length ? initial.links.map((l) => ({ url: l.url, title: l.title })) : [{ url: '', title: '' }]);
   const [contactName, setContactName] = useState(initial?.contactName ?? '');
   const [contactRole, setContactRole] = useState(initial?.contactRole ?? CONTACT_ROLES[0]);
   const [contactPhone, setContactPhone] = useState(initial?.contactPhone ?? '');
@@ -129,6 +142,7 @@ export default function TempleForm({ initial }: { initial?: TempleInitial }) {
   };
 
   const setService = (i: number, patch: Partial<ServiceRow>) => setServices((s) => s.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setLink = (i: number, patch: Partial<{ url: string; title: string }>) => setLinks((s) => s.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setCost = (i: number, patch: Partial<CostRow>) => setCosts((s) => s.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const submit = async (e: React.FormEvent) => {
@@ -148,6 +162,7 @@ export default function TempleForm({ initial }: { initial?: TempleInitial }) {
       services: services.filter((s) => s.on && s.label.trim()).map((s) => ({ key: s.key, label: s.label, terms: s.terms, note: s.note })),
       costs: costs.filter((c) => c.label.trim()).map((c) => ({ label: c.label, amount: c.amount.replace(/[,\s]/g, ''), unit: c.unit })),
       about,
+      links: links.filter((l) => l.url.trim()),
       contactName,
       contactRole,
       contactPhone,
@@ -294,7 +309,7 @@ export default function TempleForm({ initial }: { initial?: TempleInitial }) {
                     </option>
                   ))}
                 </select>
-                <input value={s.note} disabled={!s.on} onChange={(e) => setService(i, { note: e.target.value })} placeholder="หมายเหตุ เช่น เก้าอี้ 100 ตัว" maxLength={120} aria-label={`หมายเหตุ ${s.label}`} className={`${smallInput} col-start-2 sm:col-start-auto`} />
+                <input value={s.note} disabled={!s.on} onChange={(e) => setService(i, { note: e.target.value })} placeholder={NOTE_HINT[s.terms]} maxLength={120} aria-label={`หมายเหตุ ${s.label}`} className={`${smallInput} col-start-2 sm:col-start-auto`} />
               </div>
             ))}
           </div>
@@ -340,17 +355,46 @@ export default function TempleForm({ initial }: { initial?: TempleInitial }) {
           >
             <Plus className="w-4 h-4" /> เพิ่มรายการ
           </button>
-          <label className="mt-5 block text-sm font-medium text-gray-900">
+        </section>
+
+        {/* 5 · เรื่องราวและวิดีโอ */}
+        <section className={card}>
+          <h2 className="text-base font-semibold text-gray-900">
+            5 · เรื่องราวและวิดีโอ <span className="font-normal text-gray-500">(ไม่บังคับ)</span>
+          </h2>
+          <label className="mt-4 block text-sm font-medium text-gray-900">
             ข้อมูลเพิ่มเติมเกี่ยวกับวัด <span className="font-normal text-gray-500">(ไม่บังคับ ≤{TEMPLE_LIMITS.about.toLocaleString()} ตัวอักษร)</span>
             <textarea value={about} onChange={(e) => setAbout(e.target.value)} rows={3} className="mt-1.5 w-full rounded-xl border border-gray-300 p-3 text-base text-gray-900 focus:border-gray-900 focus:outline-none focus:ring-1 focus:ring-gray-900" />
             <span className={`mt-1 block text-right text-xs ${about.length > TEMPLE_LIMITS.about ? 'text-red-600' : 'text-gray-500'}`}>{about.length.toLocaleString()}/{TEMPLE_LIMITS.about.toLocaleString()}</span>
           </label>
+          <p className="mt-2 text-sm font-medium text-gray-900">
+            ลิงก์เรื่องราว <span className="font-normal text-gray-500">(≤{TEMPLE_LIMITS.links} ลิงก์ · YouTube เล่นในแผงวัดบนแผนที่ได้เลย · Facebook/TikTok/ข่าว = ปุ่มเปิดลิงก์)</span>
+          </p>
+          <div className="mt-2 space-y-2">
+            {links.map((l, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_44px] gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_44px]">
+                <input value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} inputMode="url" placeholder="วางลิงก์ เช่น https://youtu.be/…" maxLength={MAX_URL} aria-label={`ลิงก์ที่ ${i + 1}`} className={smallInput} />
+                <button type="button" onClick={() => setLinks((s) => s.filter((_, j) => j !== i))} aria-label="ลบลิงก์" className="row-span-2 flex h-10 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 sm:order-last sm:row-span-1">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <input value={l.title} onChange={(e) => setLink(i, { title: e.target.value })} placeholder="ชื่อเรื่อง เช่น คุยกับพระอาจารย์" maxLength={MAX_LINK_TITLE} aria-label={`ชื่อเรื่องของลิงก์ที่ ${i + 1}`} className={smallInput} />
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setLinks((s) => [...s, { url: '', title: '' }])}
+            disabled={links.length >= TEMPLE_LIMITS.links}
+            className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-gray-300 px-4 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" /> เพิ่มลิงก์
+          </button>
         </section>
 
-        {/* 5 · ผู้ติดต่อ */}
+        {/* 6 · ผู้ติดต่อ */}
         <section className={card}>
           <h2 className="text-base font-semibold text-gray-900">
-            5 · ผู้ติดต่อปรึกษา <span className="font-normal text-gray-500">(ไม่บังคับ)</span>
+            6 · ผู้ติดต่อปรึกษา <span className="font-normal text-gray-500">(ไม่บังคับ)</span>
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-900">

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import prisma from '@/app/lib/db';
-import { cleanAgreements, cleanCosts, cleanServices } from '@/app/lib/temples';
+import { cleanAgreements, cleanCosts, cleanLinks, cleanServices } from '@/app/lib/temples';
 import type { PinSource } from '@/app/activity/components/LocationPicker';
 import TempleForm from '../../TempleForm';
 
@@ -29,6 +29,7 @@ export default async function EditTemplePage({ params }: { params: Promise<{ id:
           services: cleanServices(t.services),
           costs: cleanCosts(t.costs),
           about: t.about,
+          links: cleanLinks(t.links),
           contactName: t.contactName,
           contactRole: t.contactRole,
           contactPhone: t.contactPhone,

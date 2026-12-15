@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   services: 'สิ่งที่วัดช่วยได้',
   costs: 'ค่าใช้จ่าย',
   about: 'ข้อมูลเพิ่มเติม',
+  links: 'เรื่องราว/วิดีโอ',
   contactName: 'ผู้ติดต่อ',
   contactPublic: 'แสดงช่องทางติดต่อสาธารณะ',
   isPublished: 'เผยแพร่บนแผนที่',

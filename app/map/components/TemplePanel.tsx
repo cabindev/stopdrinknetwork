@@ -1,10 +1,11 @@
 'use client';
 // แผงข้างของหมุดวัดบน /map — ตามแบบร่างที่ผู้ใช้เห็นชอบ 14 ธ.ค. 2026 (ขวาบนจอใหญ่ · แผ่นล่างบนมือถือ เหมือน FamilyPinPanel)
-// ลำดับ: ป้ายตรวจแล้ว+วันที่ → ชื่อ/ที่ตั้ง → โทรปรึกษา/นำทาง → ข้อตกลง → สิ่งที่ช่วยได้ → ค่าใช้จ่าย (วัดแจ้ง) → ครอบครัวที่จัดงานที่นี่ → ติดต่อ
+// ลำดับ: ป้ายตรวจแล้ว+วันที่ → ชื่อ/ที่ตั้ง → โทรปรึกษา/นำทาง → วิดีโอ YouTube (เล่นในแผง) → รูป → ข้อตกลง → สิ่งที่ช่วยได้ → ค่าใช้จ่าย (วัดแจ้ง) → ครอบครัวที่จัดงานที่นี่ → ติดต่อ
 import Link from 'next/link';
 import { Check, Navigation, Pencil, Phone, X } from 'lucide-react';
 import ImageGallery from '@/app/components/ImageGallery';
-import { COST_UNITS, HELPFUL_TERMS, SERVICE_TERMS, TEMPLE_AGREEMENTS, telHref, type PublicTemple } from '@/app/lib/temples';
+import LinkList from '@/app/components/LinkList';
+import { COST_UNITS, HELPFUL_TERMS, SERVICE_TERMS, TEMPLE_AGREEMENTS, telHref, youtubeId, type PublicTemple } from '@/app/lib/temples';
 
 /** รูปหลังคาวัด (เส้น 24×24) ใช้ทั้งหมุดบนแผนที่และไอคอนในคำอธิบาย */
 export const TEMPLE_ICON_PATH = 'M12 2.5l-1.6 2.5h3.2zM3.5 10.5 12 5.5l8.5 5M6 10.5V19M18 10.5V19M10 13.5V19M14 13.5V19M3.5 20.5h17';
@@ -15,6 +16,11 @@ export default function TemplePanel({ temple: t, canEdit, onClose }: { temple: P
   const updated = new Date(t.updatedAt).toLocaleDateString('th-TH', { month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
   const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${t.latitude},${t.longitude}`;
   const phone = t.contact?.phone ?? null;
+  const videos = t.links.flatMap((l) => {
+    const id = youtubeId(l.url);
+    return id ? [{ id, title: l.title }] : [];
+  });
+  const otherLinks = t.links.filter((l) => !youtubeId(l.url)).map((l, i) => ({ id: i, url: l.url, title: l.title || null, kind: l.kind }));
 
   return (
     <aside
@@ -54,6 +60,23 @@ export default function TemplePanel({ temple: t, canEdit, onClose }: { temple: P
             <Navigation className="w-4 h-4" /> นำทาง
           </a>
         </div>
+
+        {videos.map((v) => (
+          <figure key={v.id}>
+            <div className="aspect-video overflow-hidden rounded-xl bg-gray-900">
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`}
+                title={v.title || `วิดีโอ${t.name}`}
+                loading="lazy"
+                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="h-full w-full"
+              />
+            </div>
+            {v.title && <figcaption className="mt-1.5 text-sm text-gray-700">{v.title}</figcaption>}
+          </figure>
+        ))}
 
         {t.photos.length > 0 && (
           <ImageGallery
@@ -139,10 +162,15 @@ export default function TemplePanel({ temple: t, canEdit, onClose }: { temple: P
           </Link>
         </section>
 
-        {t.about && (
+        {(t.about || otherLinks.length > 0) && (
           <section>
             <h3 className="text-sm font-semibold text-gray-900">เกี่ยวกับวัด</h3>
-            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-gray-700">{t.about}</p>
+            {t.about && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-gray-700">{t.about}</p>}
+            {otherLinks.length > 0 && (
+              <div className="mt-3">
+                <LinkList links={otherLinks} />
+              </div>
+            )}
           </section>
         )}
 

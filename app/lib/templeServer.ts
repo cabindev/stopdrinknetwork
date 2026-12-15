@@ -9,7 +9,7 @@ import { UPLOAD_ROOT, filesFrom } from '@/app/lib/activityFiles';
 import { findRegion } from '@/app/lib/regionLookup';
 import { resolveCoords } from '@/app/lib/provinceGeo';
 import { provinceHealthZones } from '@/app/utils/healthZones';
-import { TEMPLE_LIMITS, cleanAgreements, cleanCosts, cleanServices } from '@/app/lib/temples';
+import { TEMPLE_LIMITS, cleanAgreements, cleanCosts, cleanLinks, cleanServices } from '@/app/lib/temples';
 
 export class TempleInputError extends Error {}
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) || null : null);
@@ -58,6 +58,13 @@ export function parseTempleFields(b: Record<string, unknown>) {
   const about = str(b.about, 4000);
   if (about && about.length > TEMPLE_LIMITS.about) throw new TempleInputError(`ข้อมูลเพิ่มเติมยาวเกิน ${TEMPLE_LIMITS.about.toLocaleString()} ตัวอักษร`);
 
+  let links;
+  try {
+    links = cleanLinks(b.links, true);
+  } catch (e) {
+    throw new TempleInputError((e as Error).message);
+  }
+
   const contactPhone = str(b.contactPhone, 40);
   if (contactPhone && !/^[\d\s+()-]{6,40}$/.test(contactPhone)) throw new TempleInputError('เบอร์โทรไม่ถูกต้อง');
   const contactLine = str(b.contactLine, 60);
@@ -78,6 +85,7 @@ export function parseTempleFields(b: Record<string, unknown>) {
     services: cleanServices(b.services),
     costs: cleanCosts(b.costs),
     about,
+    links,
     contactName: str(b.contactName, 120),
     contactRole: str(b.contactRole, 60),
     contactPhone,
